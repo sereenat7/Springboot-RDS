@@ -1,0 +1,202 @@
+╔══════════════════════════════════════════════════════════════════╗
+║           LAB 5 — EC2 APPLICATION + AMAZON RDS                  ║
+║           Spring Boot RealWorld API  |  PostgreSQL               ║
+╚══════════════════════════════════════════════════════════════════╝
+
+  Student  :  Sereena Thomas
+  Course   :  Cloud Computing Lab
+  App      :  Spring Boot RealWorld API
+  Database :  Amazon RDS PostgreSQL
+  Live URL :  http://65.2.182.149/articles
+
+══════════════════════════════════════════════════════════════════
+  1.  EC2 INSTANCE SETUP
+══════════════════════════════════════════════════════════════════
+
+  Update packages and install dependencies:
+
+    sudo apt update
+    sudo apt install openjdk-17-jdk -y
+    sudo apt install nginx -y
+    sudo systemctl enable nginx
+    sudo systemctl start nginx
+
+
+══════════════════════════════════════════════════════════════════
+  2.  CLONE THE PROJECT
+══════════════════════════════════════════════════════════════════
+
+    git clone https://github.com/gothinkster/spring-boot-realworld-example-app.git
+    cd spring-boot-realworld-example-app
+
+
+══════════════════════════════════════════════════════════════════
+  3.  BUILD THE APPLICATION
+══════════════════════════════════════════════════════════════════
+
+    ./gradlew build -x test -x spotlessCheck -x spotlessJava
+
+  [!] Generates a runnable JAR in build/libs/
+
+
+══════════════════════════════════════════════════════════════════
+  4.  RUN THE APPLICATION (MANUAL)
+══════════════════════════════════════════════════════════════════
+
+    java -jar build/libs/spring-boot-realworld-example-app-0.0.1-SNAPSHOT.jar
+
+
+══════════════════════════════════════════════════════════════════
+  5.  CREATE SYSTEMD SERVICE (AUTO-START ON REBOOT)
+══════════════════════════════════════════════════════════════════
+
+  Create the service file:
+
+    sudo nano /etc/systemd/system/realworld.service
+
+  ┌─ Paste this configuration ────────────────────────────────────┐
+  │                                                               │
+  │  [Unit]                                                       │
+  │  Description=Spring Boot RealWorld Application               │
+  │  After=network.target                                         │
+  │                                                               │
+  │  [Service]                                                    │
+  │  User=ubuntu                                                  │
+  │  ExecStart=/usr/bin/java -jar \                               │
+  │    /home/ubuntu/spring-boot-realworld-example-app/            │
+  │    build/libs/*.jar                                           │
+  │  Restart=always                                               │
+  │  Environment=DB_PASSWORD=yourpassword                         │
+  │                                                               │
+  │  [Install]                                                    │
+  │  WantedBy=multi-user.target                                   │
+  │                                                               │
+  └───────────────────────────────────────────────────────────────┘
+
+  Reload and start the service:
+
+    sudo systemctl daemon-reload
+    sudo systemctl enable realworld
+    sudo systemctl start realworld
+    sudo systemctl status realworld
+
+
+══════════════════════════════════════════════════════════════════
+  6.  CONFIGURE NGINX REVERSE PROXY
+══════════════════════════════════════════════════════════════════
+
+    sudo nano /etc/nginx/sites-available/default
+
+  ┌─ Paste this server block ─────────────────────────────────────┐
+  │                                                               │
+  │  server {                                                     │
+  │      listen 80;                                               │
+  │      server_name _;                                           │
+  │                                                               │
+  │      location / {                                             │
+  │          proxy_pass http://127.0.0.1:8080;                    │
+  │          proxy_set_header Host $host;                         │
+  │          proxy_set_header X-Real-IP $remote_addr;             │
+  │          proxy_set_header X-Forwarded-For                     │
+  │              $proxy_add_x_forwarded_for;                      │
+  │      }                                                        │
+  │  }                                                            │
+  │                                                               │
+  └───────────────────────────────────────────────────────────────┘
+
+  Restart Nginx:
+
+    sudo systemctl restart nginx
+
+
+══════════════════════════════════════════════════════════════════
+  7.  RDS POSTGRESQL CONNECTION
+══════════════════════════════════════════════════════════════════
+
+  Connect to database:
+
+    psql -h <RDS-ENDPOINT> -U postgres -d lab5-db
+
+  Useful commands inside psql:
+
+    \dt                    -- list all tables
+    SELECT * FROM users;
+    SELECT * FROM articles;
+
+
+══════════════════════════════════════════════════════════════════
+  8.  CRUD OPERATIONS  (curl)
+══════════════════════════════════════════════════════════════════
+
+  [!] Replace <JWT_TOKEN> with the token returned from Login User.
+
+  ┌─ CREATE USER  ·  POST /users ─────────────────────────────────┐
+  │                                                               │
+  │  curl -X POST http://65.2.182.149/users \                     │
+  │    -H "Content-Type: application/json" \                      │
+  │    -d '{                                                      │
+  │      "user": {                                                │
+  │        "username": "sereena",                                 │
+  │        "email": "sereena@example.com",                        │
+  │        "password": "password123"                              │
+  │      }                                                        │
+  │    }'                                                         │
+  │                                                               │
+  └───────────────────────────────────────────────────────────────┘
+
+  ┌─ LOGIN USER  ·  POST /users/login ────────────────────────────┐
+  │                                                               │
+  │  curl -X POST http://65.2.182.149/users/login \               │
+  │    -H "Content-Type: application/json" \                      │
+  │    -d '{                                                      │
+  │      "user": {                                                │
+  │        "email": "sereena@example.com",                        │
+  │        "password": "password123"                              │
+  │      }                                                        │
+  │    }'                                                         │
+  │                                                               │
+  │  [!] Copy the JWT token from the response.                    │
+  │                                                               │
+  └───────────────────────────────────────────────────────────────┘
+
+  ┌─ UPDATE USER  ·  PUT /user ────────────────────────────────────┐
+  │                                                               │
+  │  curl -X PUT http://65.2.182.149/user \                       │
+  │    -H "Authorization: Token <JWT_TOKEN>" \                    │
+  │    -H "Content-Type: application/json" \                      │
+  │    -d '{                                                      │
+  │      "user": {                                                │
+  │        "bio": "Cloud Computing Lab - AWS EC2 & RDS"           │
+  │      }                                                        │
+  │    }'                                                         │
+  │                                                               │
+  └───────────────────────────────────────────────────────────────┘
+
+  ┌─ CREATE ARTICLE  ·  POST /articles ───────────────────────────┐
+  │                                                               │
+  │  curl -X POST http://65.2.182.149/articles \                  │
+  │    -H "Authorization: Token <JWT_TOKEN>" \                    │
+  │    -H "Content-Type: application/json" \                      │
+  │    -d '{                                                      │
+  │      "article": {                                             │
+  │        "title": "AWS Lab 5",                                  │
+  │        "description": "EC2 with RDS PostgreSQL",              │
+  │        "body": "Demonstrating CRUD with Spring Boot.",        │
+  │        "tagList": ["aws", "ec2", "rds", "postgresql"]         │
+  │      }                                                        │
+  │    }'                                                         │
+  │                                                               │
+  └───────────────────────────────────────────────────────────────┘
+
+  ┌─ DELETE ARTICLE  ·  DELETE /articles/{slug} ──────────────────┐
+  │                                                               │
+  │  curl -X DELETE http://65.2.182.149/articles/aws-lab-5 \      │
+  │    -H "Authorization: Token <JWT_TOKEN>"                      │
+  │                                                               │
+  └───────────────────────────────────────────────────────────────┘
+
+
+══════════════════════════════════════════════════════════════════
+  END OF LAB 5 COMMAND REFERENCE
+  Cloud Computing Lab  ·  Sereena Thomas
+══════════════════════════════════════════════════════════════════
